@@ -1,9 +1,31 @@
+
+  // Send a clean page address; campaign labels are separate from contact/form query strings.
+  function analyticsContext() {
+    const context = {
+      page_location: location.origin + location.pathname,
+      page_referrer: '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    };
+    try { const ref = new URL(document.referrer); context.page_referrer = ref.origin + ref.pathname; } catch (_) {}
+    const query = new URLSearchParams(location.search);
+    for (const [utm, field] of Object.entries({utm_source:'campaign_source', utm_medium:'campaign_medium', utm_campaign:'campaign_name', utm_content:'campaign_content', utm_term:'campaign_term'})) {
+      const value = query.get(utm);
+      if (value && /^[a-zA-Z0-9_. -]{1,100}$/.test(value) && !/\d{7}/.test(value)) context[field] = value;
+    }
+    if (query.get('codex_test') === 'seo_20261107') { context.debug_mode = true; context.test_run = 'seo_20261107'; }
+    return context;
+  }
+  function analyticsPage() {
+    return {site: location.hostname.replace(/^www\./, ''), language: document.documentElement.lang || 'en', page_path: location.pathname};
+  }
 const measurementId = document.querySelector('meta[name="ga4-measurement-id"]')?.content?.trim() || "";
 const isProductionHost = ["eventpartner.ge", "www.eventpartner.ge"].includes(window.location.hostname);
 const consentKey = "eventpartner_ge_analytics_consent_v1";
 const dataLayer = (window.dataLayer = window.dataLayer || []);
 window.gtag = window.gtag || function gtag(){ dataLayer.push(arguments); };
 let analyticsEnabled = false;
+  let analyticsLoaded = false;
 
 const readConsent = () => {
   try { return window.localStorage.getItem(consentKey); } catch { return null; }
@@ -16,6 +38,10 @@ const writeConsent = (value) => {
 const enableAnalytics = () => {
   if (!isProductionHost || !measurementId || analyticsEnabled) return;
   analyticsEnabled = true;
+    window["ga-disable-" + measurementId] = false;
+    window.gtag("consent", "update", { analytics_storage: "granted" });
+    if (analyticsLoaded) return;
+    analyticsLoaded = true;
   window.gtag("consent", "default", {
     analytics_storage: "denied",
     ad_storage: "denied",
@@ -28,22 +54,23 @@ const enableAnalytics = () => {
   script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
   document.head.appendChild(script);
   window.gtag("js", new Date());
-  window.gtag("config", measurementId, { anonymize_ip: true });
+  window.gtag("config", measurementId, { ...analyticsContext(), anonymize_ip: true });
 };
 
 const track = (event, params = {}) => {
   const safe = Object.fromEntries(
     Object.entries(params).filter(([, value]) => typeof value === "string" && value.length <= 100)
   );
-  if (analyticsEnabled) window.gtag("event", event, safe);
+  if (analyticsEnabled) window.gtag("event", event, { ...analyticsPage(), ...safe });
   else if (!isProductionHost) dataLayer.push({ event, ...safe });
 };
 
-const mountConsent = () => {
+const mountConsent = (settings = false) => {
+    if (document.querySelector(".analytics-consent")) return;
   if (!isProductionHost || !measurementId) return;
   const stored = readConsent();
-  if (stored === "granted") { enableAnalytics(); return; }
-  if (stored === "denied") return;
+  if (stored === "granted") { enableAnalytics(); if (!settings) return; }
+  if (stored === "denied" && !settings) return;
   const banner = document.createElement("aside");
   banner.className = "analytics-consent";
   banner.setAttribute("aria-label", "Analytics preferences");
@@ -53,12 +80,30 @@ const mountConsent = () => {
     if (!choice) return;
     writeConsent(choice);
     if (choice === "granted") enableAnalytics();
+      else {
+        analyticsEnabled = false;
+        window["ga-disable-" + measurementId] = true;
+        window.gtag("consent", "update", { analytics_storage: "denied" });
+        for (const part of document.cookie.split(';')) {
+          const name = part.split('=')[0].trim();
+          if (!/^_ga(?:_|$)/.test(name)) continue;
+          for (const domain of ['', location.hostname, '.' + location.hostname]) document.cookie = name + '=; Max-Age=0; path=/' + (domain ? '; domain=' + domain : '');
+        }
+      }
     banner.remove();
   });
   document.body.append(banner);
 };
 
 mountConsent();
+  if (isProductionHost) {
+    const settings = document.createElement('button');
+    settings.type = 'button';
+    settings.className = 'analytics-settings';
+    settings.textContent = document.documentElement.lang === 'ru' ? 'Настройки аналитики' : document.documentElement.lang === 'ka' ? 'ანალიტიკის პარამეტრები' : 'Analytics preferences';
+    settings.addEventListener('click', () => mountConsent(true));
+    (document.querySelector('footer') || document.body).appendChild(settings);
+  }
 
 document.addEventListener("click", (event) => {
   const link = event.target.closest("a[href]");
@@ -106,6 +151,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
   };
   resetStartedAt();
   let formStarted = false;
+  let submitting = false;
 
   form.addEventListener("focusin", () => {
     if (formStarted) return;
@@ -115,6 +161,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitting) return;
     if (!form.reportValidity()) return;
 
     if (status) {
@@ -126,6 +173,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
       submitButton.textContent = form.dataset.sending || originalLabel;
     }
 
+    submitting = true;
     try {
       const response = await fetch(form.action, {
         method: "POST",
@@ -154,6 +202,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
         status.focus();
       }
     } finally {
+      submitting = false;
       if (submitButton) {
         submitButton.disabled = false;
         submitButton.textContent = originalLabel;

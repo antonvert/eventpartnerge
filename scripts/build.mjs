@@ -139,7 +139,7 @@ const render = (c) => {
             ${picture({ name: "production-equipment", alt: c.proof.images.productionAlt })}
             <figcaption>${esc(c.proof.images.productionCaption)}</figcaption>
           </figure>
-          <p class="proof-grid__note">Great experience<br><span>backed by</span><br>great organisation.</p>
+          <p class="proof-grid__note">${c.lang === "ru" ? "Яркие впечатления<br><span>благодаря</span><br>чёткой организации." : c.lang === "ka" ? "შესანიშნავი გამოცდილება<br><span>გამართული</span><br>ორგანიზებით." : "Great experience<br><span>backed by</span><br>great organisation."}</p>
         </div>
         <div class="audience-block">
           <div class="audience-block__head">

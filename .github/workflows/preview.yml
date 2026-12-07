@@ -1,45 +1,39 @@
-name: Deploy preview
-
+name: Publish eventpartner.ge
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'wrangler.production.jsonc'
+      - '.github/workflows/preview.yml'
   workflow_dispatch:
-
 permissions:
   contents: read
-
+concurrency:
+  group: eventpartner-ge-production
+  cancel-in-progress: false
 jobs:
-  preview:
+  production:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Build
-        run: npm run build
-
-      - name: Validate
-        run: npm run check
-
-      - name: Make preview noindex
+      - name: Build approved multilingual site
+        run: node scripts/build.mjs
+      - name: Validate design SEO forms and lead handler
         run: |
-          printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
-          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > dist/_headers
-
-      - name: Deploy workers.dev preview
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: npx --yes wrangler@4 deploy --config wrangler.preview.jsonc
-
-      - name: Cloudflare credentials missing
-        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
-        run: |
-          echo "::error::Cloudflare preview was not deployed because CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not available to this repository."
-          exit 1
+          node scripts/check.mjs
+          node scripts/check-publication.mjs
+      - name: Publish only eventpartner-ge
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_GE_PRODUCTION_TOKEN }}
+          accountId: 2d318861b18feca1d2675748e3354c2a
+          wranglerVersion: '4.158.0'
+          command: deploy --config wrangler.production.jsonc
+      - name: Verify published pages assets and API safeguards
+        run: node scripts/check-publication.mjs --live

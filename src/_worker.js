@@ -1,3 +1,4 @@
+import {sendNamedLead} from './named-mail.js';
 const MAX_BODY_BYTES = 16_000;
 const RATE_LIMIT_SECONDS = 60;
 
@@ -125,7 +126,7 @@ async function sendWithSender(binding, payload, request, sender) {
       <p style="margin:18px 0 0;color:#667386;font-size:13px">Submitted via eventpartner.ge</p>
     </div>`;
 
-  await binding.send({
+  await sendNamedLead(binding,{
     to: "order@swaggy.agency",
     from: { email: sender, name: "SWARM / eventpartner.ge" },
     replyTo: { email: payload.email, name: payload.name },

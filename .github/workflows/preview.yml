@@ -31,6 +31,9 @@ jobs:
       - name: Verify unified SWARM sender and GA4 lead events
         run: node scripts/check-lead-events.mjs
 
+      - name: Strengthen retained content and verify SEO design forms and tracking
+        run: node scripts/strengthen-clusters.mjs
+
       - name: Publish only eventpartner-ge
         uses: cloudflare/wrangler-action@v3
         with:
@@ -40,3 +43,4 @@ jobs:
           command: deploy --config wrangler.production.jsonc
       - name: Verify published pages assets and API safeguards
         run: node scripts/check-publication.mjs --live
+

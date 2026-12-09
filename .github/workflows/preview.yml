@@ -28,6 +28,9 @@ jobs:
         run: |
           node scripts/check.mjs
           node scripts/check-publication.mjs
+      - name: Verify unified SWARM sender and GA4 lead events
+        run: node scripts/check-lead-events.mjs
+
       - name: Publish only eventpartner-ge
         uses: cloudflare/wrangler-action@v3
         with:

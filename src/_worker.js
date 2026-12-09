@@ -57,6 +57,8 @@ async function rateLimited(request) {
 
 function normalize(raw) {
   return {
+    sourcePage: clean(raw.sourcePage,500),
+    cluster: clean(raw.cluster,80),
     name: clean(raw.name, 80),
     company: clean(raw.company, 100),
     email: clean(raw.email, 160).toLowerCase(),
@@ -88,6 +90,10 @@ async function sendWithSender(binding, payload, request, sender) {
     .slice(0, 180);
 
   const text = [
+    "Source: SWARM",
+    payload.sourcePage ? `Page: ${payload.sourcePage}` : null,
+    payload.cluster ? `Cluster: ${payload.cluster}` : null,
+    "Site: eventpartner.ge",
     "New eventpartner.ge enquiry",
     "",
     `Name: ${payload.name}`,
@@ -105,6 +111,7 @@ async function sendWithSender(binding, payload, request, sender) {
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.5;color:#172033;max-width:680px">
       <h2 style="margin:0 0 18px;color:#2f6fe4">New eventpartner.ge enquiry</h2>
+      <p>Source: SWARM${payload.sourcePage ? `<br>Page: ${htmlEscape(payload.sourcePage)}` : ""}${payload.cluster ? `<br>Cluster: ${htmlEscape(payload.cluster)}` : ""}</p>
       <table style="border-collapse:collapse;width:100%;margin-bottom:20px">
         <tr><td style="padding:5px 12px 5px 0;color:#667386">Name</td><td style="padding:5px 0"><strong>${htmlEscape(payload.name)}</strong></td></tr>
         <tr><td style="padding:5px 12px 5px 0;color:#667386">Email</td><td style="padding:5px 0"><a href="mailto:${htmlEscape(payload.email)}">${htmlEscape(payload.email)}</a></td></tr>
@@ -120,7 +127,7 @@ async function sendWithSender(binding, payload, request, sender) {
 
   await binding.send({
     to: "order@swaggy.agency",
-    from: { email: sender, name: "eventpartner.ge" },
+    from: { email: sender, name: "SWARM / eventpartner.ge" },
     replyTo: { email: payload.email, name: payload.name },
     subject,
     text,

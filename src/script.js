@@ -1,3 +1,38 @@
+(function(){
+ if(window.SwarmLeadMetrics)return;
+ const cluster=(path,domain)=>{
+  let p;try{p=decodeURIComponent(path).toLowerCase();}catch{p=path.toLowerCase();}
+  if(/^\/(?:[a-z]{2}\/)?$/.test(p))return'Главная';
+  if(['eventpartner.ge','usaeventpartner.com'].includes(domain))return /merch|giveaway|event-kits|apparel/.test(p)?'Event Merch':'Event Услуги';
+  if(/\/hr(?:\/|$)|welcome|onboard|employee|staff|office-merch|hackathon|new-year|christmas|summer-corporate/.test(p))return'HR';
+  if(/\/events?(?:\/|-)|conference|exhibiti|trade-show|igaming-merchandise|\/venues?\//.test(p))return'Event Merch';
+  if(/printing|branding-options|\/methods?\/|embroid|engrav|silkscreen|sublimat|screen-vs|dtf/.test(p))return'Нанесение';
+  if(/\/products?\/|\/types?\/|\/bundles?\/|gift-sets|t-shirts|hoodies|bottles|lanyards|notebooks|\/materials\//.test(p))return'Товары';
+  if(/\/cities\/|\/regions?\/|\/countries\/|local-merch|region-compare/.test(p))return'География';
+  if(/privacy|terms|policy|site-map|library|contact/.test(p))return'Служебные страницы';
+  return'Страницы без определённой темы';
+ };
+ const context=()=>({site_domain:window.location.hostname.replace(/^www\./,''),page_path:(window.location.pathname||'/'),page_location:(window.location.origin||'')+(window.location.pathname||'/'),page_language:(document.documentElement?.lang||'en').split('-')[0],page_cluster:window.SWARM_ANALYTICS_CONFIG?.pageTopics?.[(window.location.pathname||'/')]||cluster((window.location.pathname||'/'),window.location.hostname.replace(/^www\./,''))});
+ const seen=new Set();let lastLead=0;
+ window.SwarmLeadMetrics={cluster,context,prepare(event,details={}){
+  if(event==='form_submit')return null;
+  if(event==='click_messenger'&&details.messenger==='telegram')event='click_telegram';
+  if(event==='generate_lead'){
+   const id=details.request_id;if(id){if(seen.has(id))return null;seen.add(id);}else{const now=Date.now();if(now-lastLead<1000)return null;lastLead=now;}
+  }
+  const safe={};for(const[k,v]of Object.entries(details))if(['lead_source','messenger','http_status','request_id','page_context','event_label','label','page'].includes(k)&&['string','number'].includes(typeof v))safe[k]=String(v).slice(0,100);
+  if(new URLSearchParams((window.location.search||'')).get('swarm_test')==='1'&&['generate_lead','click_email','click_telegram'].includes(event))event='swarm_test_'+event;
+  return{event,params:{...context(),...safe}};
+ },bindContacts(send){
+  if(window.__swarmContactsMounted)return;window.__swarmContactsMounted=true;
+  document.addEventListener('click',event=>{const a=event.target?.closest?.('a[href]');if(!a)return;const href=a.getAttribute('href')||'';if(/^mailto:/i.test(href))send('click_email');else if(/^https?:\/\/(?:www\.)?t\.me\//i.test(href))send('click_telegram',{messenger:'telegram'});});
+ }};
+})();
+
+
+
+
+
 
   // Send a clean page address; campaign labels are separate from contact/form query strings.
   function analyticsContext() {
@@ -58,6 +93,7 @@ const enableAnalytics = () => {
 };
 
 const track = (event, params = {}) => {
+    const tracked=window.SwarmLeadMetrics.prepare(event,params);if(!tracked)return;event=tracked.event;params=tracked.params;
   const safe = Object.fromEntries(
     Object.entries(params).filter(([, value]) => typeof value === "string" && value.length <= 100)
   );
@@ -105,16 +141,8 @@ mountConsent();
     (document.querySelector('footer') || document.body).appendChild(settings);
   }
 
-document.addEventListener("click", (event) => {
-  const link = event.target.closest("a[href]");
-  if (!link) return;
-  const href = link.getAttribute("href") || "";
-  if (/^mailto:/i.test(href)) track("click_email", { page_path: window.location.pathname });
-  else if (/^tel:/i.test(href)) track("click_phone", { page_path: window.location.pathname });
-  else if (/^(?:https?:\/\/)?(?:t\.me|wa\.me|api\.whatsapp\.com)\//i.test(href)) {
-    track("click_messenger", { page_path: window.location.pathname, messenger: /t\.me/i.test(href) ? "telegram" : "whatsapp" });
-  }
-});
+window.SwarmLeadMetrics.bindContacts(track);
+document.addEventListener("click",event=>{const a=event.target?.closest?.("a[href]");if(a&&/^tel:/i.test(a.getAttribute("href")||""))track("click_phone");});
 
 const header = document.querySelector("[data-header]");
 const menuButton = document.querySelector("[data-menu-button]");
@@ -177,7 +205,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
     try {
       const response = await fetch(form.action, {
         method: "POST",
-        body: new FormData(form),
+        body: (()=>{const data=new FormData(form);data.set("sourcePage",location.pathname);data.set("cluster",window.SwarmLeadMetrics.context().page_cluster);return data;})(),
         headers: { "Accept": "application/json" }
       });
       const payload = await response.json().catch(() => ({}));
